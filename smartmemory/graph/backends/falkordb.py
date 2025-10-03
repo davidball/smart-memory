@@ -412,11 +412,39 @@ class FalkorDBBackend(SmartGraphBackend):
         clauses = []
         params = {}
 
-        # Add query clauses
-        for idx, (k, v) in enumerate(query.items()):
-            param_key = f"p{idx}"
-            clauses.append(f"n.{k} = ${param_key}")
-            params[param_key] = v
+        # Handle MongoDB-style queries
+        def _parse_query_conditions(query_dict: Dict[str, Any], param_prefix: str = "p") -> str:
+            """Parse MongoDB-style query conditions into Cypher WHERE clauses."""
+            conditions = []
+            param_idx = 0
+
+            for key, value in query_dict.items():
+                if key == "$or":
+                    # Handle $or operator
+                    if isinstance(value, list):
+                        or_conditions = []
+                        for or_item in value:
+                            if isinstance(or_item, dict):
+                                sub_condition = _parse_query_conditions(or_item, f"{param_prefix}or{param_idx}_")
+                                if sub_condition:
+                                    or_conditions.append(f"({sub_condition})")
+                                param_idx += 1
+                        if or_conditions:
+                            conditions.append(f"({' OR '.join(or_conditions)})")
+                elif key == "$and":
+                    # Handle $and operator (future enhancement)
+                    pass  # For now, treat as regular conditions
+                else:
+                    # Regular equality condition
+                    param_key = f"{param_prefix}{param_idx}"
+                    conditions.append(f"n.{key} = ${param_key}")
+                    params[param_key] = value
+                    param_idx += 1
+
+            return " AND ".join(conditions) if conditions else ""
+
+        # Parse the main query
+        where_clause = _parse_query_conditions(query)
 
         # Add user/workspace scoping clauses
         user_id = get_user_id()
@@ -424,21 +452,20 @@ class FalkorDBBackend(SmartGraphBackend):
         if is_global:
             # For global queries, exclude user-scoped nodes
             if user_id:
-                clauses.append("(NOT EXISTS(n.user_id) OR n.user_id IS NULL)")
+                where_clause = f"({where_clause}) AND (NOT EXISTS(n.user_id) OR n.user_id IS NULL)" if where_clause else "(NOT EXISTS(n.user_id) OR n.user_id IS NULL)"
             if workspace_id:
-                clauses.append("(NOT EXISTS(n.workspace_id) OR n.workspace_id IS NULL)")
+                where_clause = f"({where_clause}) AND (NOT EXISTS(n.workspace_id) OR n.workspace_id IS NULL)" if where_clause else "(NOT EXISTS(n.workspace_id) OR n.workspace_id IS NULL)"
         else:
             # For user queries with actual query parameters, apply user scoping
             if user_id and query:  # Only apply user scoping if there are query parameters
-                clauses.append(f"n.user_id = $user_id")
+                where_clause = f"({where_clause}) AND n.user_id = $user_id" if where_clause else "n.user_id = $user_id"
                 params["user_id"] = user_id
             if workspace_id and query:
-                clauses.append("n.workspace_id = $workspace_id")
+                where_clause = f"({where_clause}) AND n.workspace_id = $workspace_id" if where_clause else "n.workspace_id = $workspace_id"
                 params["workspace_id"] = workspace_id
             # If no user_id or empty query, return all nodes (unscoped search)
 
-        if clauses:
-            where_clause = " AND ".join(clauses)
+        if where_clause:
             cypher = f"MATCH (n) WHERE {where_clause} RETURN n"
         else:
             cypher = "MATCH (n) RETURN n"

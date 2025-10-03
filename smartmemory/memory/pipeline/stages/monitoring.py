@@ -11,7 +11,8 @@ class Monitoring:
         insights = {}
         type_names = ["semantic", "episodic", "procedural", "working"]
         for name in type_names:
-            items = self._graph.search_nodes({"$or": [{"type": name}, {"tags": name}]})
+            # Use proper graph query instead of MongoDB-style $or syntax
+            items = self._graph.backend.search_nodes_by_type_or_tag(name)
             keyword_count = {}
             for node in items:
                 for word in str(node.get("content", "")).split():
@@ -24,7 +25,8 @@ class Monitoring:
 
     def orphaned_notes(self):
         orphaned = []
-        for note in self._graph.search_nodes({"$or": [{"type": "note"}, {"tags": "note"}]}):
+        # Use proper graph query instead of MongoDB-style $or syntax
+        for note in self._graph.backend.search_nodes_by_type_or_tag("note"):
             neighbors = self._graph.get_neighbors(note.get('item_id'))
             if not neighbors:
                 orphaned.append(note)
@@ -42,7 +44,8 @@ class Monitoring:
     def find_old_notes(self, days: int = 365):
         cutoff = datetime.now() - timedelta(days=days)
         old_notes = []
-        for node in self._graph.search_nodes({"$or": [{"type": "note"}, {"tags": "note"}]}):
+        # Use proper graph query instead of MongoDB-style $or syntax
+        for node in self._graph.backend.search_nodes_by_type_or_tag("note"):
             created_at = None
             if 'created_at' in node:
                 created_at = node['created_at']
@@ -59,7 +62,8 @@ class Monitoring:
         status = {}
         type_names = ["semantic", "episodic", "procedural", "working"]
         for name in type_names:
-            items = self._graph.search_nodes({"$or": [{"type": name}, {"tags": name}]})
+            # Use proper graph query instead of MongoDB-style $or syntax
+            items = self._graph.backend.search_nodes_by_type_or_tag(name)
             count = len(items)
             warnings = []
             status[name] = {
@@ -72,7 +76,8 @@ class Monitoring:
         insights = {}
         type_names = ["semantic", "episodic", "procedural", "working"]
         for name in type_names:
-            items = self._graph.search_nodes({"$or": [{"type": name}, {"tags": name}]})
+            # Use proper graph query instead of MongoDB-style $or syntax
+            items = self._graph.backend.search_nodes_by_type_or_tag(name)
             keyword_count = {}
             for node in items:
                 content = str(node.get("content", ""))
@@ -89,7 +94,8 @@ class Monitoring:
         summaries = {}
         type_names = ["semantic", "episodic", "procedural", "working"]
         for name in type_names:
-            items = self._graph.search_nodes({"$or": [{"type": name}, {"tags": name}]})
+            # Use proper graph query instead of MongoDB-style $or syntax
+            items = self._graph.backend.search_nodes_by_type_or_tag(name)
             content_preview = [str(item.get("content", ""))[:100] for item in items[:max_items]]
             summaries[name] = {
                 "count": len(items),

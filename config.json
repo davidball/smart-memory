@@ -97,16 +97,6 @@
       "similarity_ttl": "${SIMILARITY_TTL:-1800}"
     }
   },
-  "mongodb": {
-    "host": "${MONGODB_HOST:-localhost}",
-    "port": "${MONGODB_PORT:-9013}",
-    "database": "${MONGODB_DATABASE:-smart_memory}",
-    "username": "${MONGODB_USERNAME:-}",
-    "password": "${MONGODB_PASSWORD:-}",
-    "auth_source": "${MONGODB_AUTH_SOURCE:-admin}",
-    "connection_timeout": "${MONGODB_CONNECTION_TIMEOUT:-10000}",
-    "server_selection_timeout": "${MONGODB_SERVER_SELECTION_TIMEOUT:-5000}"
-  },
   "background": {
     "mode": "redis"
   },

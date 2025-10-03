@@ -407,12 +407,21 @@ class FalkorDBBackend(SmartGraphBackend):
     # ---------- Query helpers ----------
 
     def search_nodes(self, query: Dict[str, Any], is_global: bool = False):
+        """Search for nodes matching query properties.
+        
+        Args:
+            query: Dictionary of property filters (simple equality only)
+            is_global: Whether to search globally or scope to user/workspace
+            
+        Returns:
+            List of node dictionaries matching the query
+        """
         from smartmemory.utils.context import get_user_id, get_workspace_id
 
         clauses = []
         params = {}
 
-        # Add query clauses
+        # Add query clauses (simple equality only)
         for idx, (k, v) in enumerate(query.items()):
             param_key = f"p{idx}"
             clauses.append(f"n.{k} = ${param_key}")
@@ -457,6 +466,59 @@ class FalkorDBBackend(SmartGraphBackend):
             props.pop('is_global', None)
 
             # Don't use unflatten_dict to preserve flat structure with item_id
+            result.append(props)
+        return result
+
+    def search_nodes_by_type_or_tag(self, type_or_tag: str, is_global: bool = False) -> List[Dict[str, Any]]:
+        """Search for nodes by type OR tag using proper Cypher OR logic.
+        
+        This replaces the MongoDB-style {"$or": [{"type": x}, {"tags": x}]} pattern.
+        
+        Args:
+            type_or_tag: The type or tag value to search for
+            is_global: Whether to search globally or scope to user/workspace
+            
+        Returns:
+            List of node dictionaries matching the query
+        """
+        from smartmemory.utils.context import get_user_id, get_workspace_id
+
+        clauses = []
+        params = {"type_or_tag": type_or_tag}
+
+        # Build OR condition for type or tags
+        or_clause = "(n.type = $type_or_tag OR n.tags = $type_or_tag)"
+        clauses.append(or_clause)
+
+        # Add user/workspace scoping clauses
+        user_id = get_user_id()
+        workspace_id = get_workspace_id()
+        if is_global:
+            if user_id:
+                clauses.append("(NOT EXISTS(n.user_id) OR n.user_id IS NULL)")
+            if workspace_id:
+                clauses.append("(NOT EXISTS(n.workspace_id) OR n.workspace_id IS NULL)")
+        else:
+            if user_id:
+                clauses.append("n.user_id = $user_id")
+                params["user_id"] = user_id
+            if workspace_id:
+                clauses.append("n.workspace_id = $workspace_id")
+                params["workspace_id"] = workspace_id
+
+        where_clause = " AND ".join(clauses)
+        cypher = f"MATCH (n) WHERE {where_clause} RETURN n"
+        res = self._query(cypher, params)
+        
+        result = []
+        for record in res:
+            node = record[0]
+            if hasattr(node, 'properties'):
+                props = dict(node.properties)
+            else:
+                props = {k: v for k, v in vars(node).items()
+                         if not k.startswith('_') and k != 'properties'}
+            props.pop('is_global', None)
             result.append(props)
         return result
 

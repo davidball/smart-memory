@@ -21,12 +21,16 @@ class SmartGraphSearch:
 
     def search_nodes(self, query: Dict[str, Any]):
         """
-        Search for nodes matching the query dict. Supports operators:
-            - $lt, $lte, $gt, $gte for range queries
-            - $in for membership
-            - $or, $and for logical combinations
-        Example:
-            {"$or": [{"type": "note"}, {"tags": "note"}], "created_at": {"$lt": "2024-01-01T00:00:00"}}
+        Search for nodes matching the query dict using simple equality filters.
+        
+        Args:
+            query: Dictionary of property filters (e.g., {"type": "note", "status": "active"})
+        
+        Returns:
+            List of MemoryItem objects matching the query
+            
+        Note:
+            For OR queries (e.g., type OR tags), use backend.search_nodes_by_type_or_tag() directly.
         """
         nodes = self.backend.search_nodes(query)
         return [self.nodes._from_node_dict(self.nodes.item_cls, n) for n in nodes]
